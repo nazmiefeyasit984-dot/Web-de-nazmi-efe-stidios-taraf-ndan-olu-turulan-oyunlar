@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  KLASİK MİNİCRAFT WEB NAZMŞ EFE YASİT YAPIMCISI
+</head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MiniCRAFT MOBILE PRO</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+        body { margin: 0; overflow: hidden; background-color: #74b9ff; font-family: 'VT323', monospace; touch-action: none; user-select: none; }
+        
+        /* ATMOSFER */
+        #vignette { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.4) 100%); pointer-events: none; z-index: 100; }
+
+        /* MENÜ */
+        #main-menu { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url('https://wallpaperaccess.com/full/127163.jpg') center/cover; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+        .mc-logo { font-size: 50px; color: #fff; text-shadow: 4px 4px #3a5a2a; text-align: center; }
+        .mc-btn { width: 250px; padding: 12px; margin: 10px; background: #4d4d4d; border: 4px solid #000; color: #fff; font-size: 22px; cursor: pointer; box-shadow: inset 3px 3px #888; }
+
+        /* MOBİL UI */
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 10; }
+        #crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 24px; opacity: 0.8; }
+        
+        /* HAREKET BUTONLARI (SOL) */
+        #d-pad { position: absolute; bottom: 30px; left: 20px; display: grid; grid-template-columns: repeat(3, 50px); gap: 5px; pointer-events: auto; }
+        .ctrl-btn { width: 50px; height: 50px; background: rgba(0,0,0,0.5); border: 2px solid #fff; color: white; display: flex; align-items: center; justify-content: center; font-size: 20px; border-radius: 5px; }
+        .ctrl-btn:active { background: rgba(255,255,255,0.3); }
+
+        /* AKSİYON BUTONLARI (SAĞ) */
+        #action-pad { position: absolute; bottom: 30px; right: 20px; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+        .act-btn { width: 65px; height: 65px; background: rgba(0,0,0,0.5); border: 3px solid #ffd700; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; }
+        #jump-btn { background: rgba(255,255,255,0.2); border-color: #fff; margin-bottom: 10px; }
+
+        /* HOTBAR */
+        #hotbar-wrap { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; }
+        #hotbar { display: flex; gap: 3px; padding: 3px; background: rgba(0,0,0,0.6); border: 2px solid #111; }
+        .slot { width: 40px; height: 40px; background: rgba(139,139,139,0.4); border: 2px solid #333; display: flex; align-items: center; justify-content: center; }
+        .slot.selected { border-color: #fff; background: rgba(255,255,255,0.2); }
+        canvas.icon { width: 28px; height: 28px; image-rendering: pixelated; }
+    </style>
+</head>
+<body>
+
+    <div id="vignette"></div>
+    <div id="main-menu">
+        <h1 class="mc-logo">MiniCRAFT<br><span style="color:#ffd700; font-size: 25px;">MOBILE PRO</span></h1>
+        <button class="mc-btn" onclick="startGame()">OYUNA BAŞLA</button>
+    </div>
+
+    <div id="ui">
+        <div id="crosshair">+</div>
+        
+        <div id="d-pad">
+            <div></div><div class="ctrl-btn" id="btn-w">▲</div><div></div>
+            <div class="ctrl-btn" id="btn-a">◀</div><div class="ctrl-btn" id="btn-s">▼</div><div class="ctrl-btn" id="btn-d">▶</div>
+        </div>
+
+        <div id="action-pad">
+            <div class="act-btn" id="break-btn" style="border-color: #ff4757;">KIR</div>
+            <div class="act-btn" id="place-btn" style="border-color: #2ed573;">KOY</div>
+            <div class="act-btn" id="jump-btn">ZIPLA</div>
+        </div>
+
+        <div id="hotbar-wrap"><div id="hotbar"></div></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+    <script>
+        let gameActive = false, selectedIdx = 0, velocity = 0, isGrounded = false;
+        const moveKeys = { w: false, a: false, s: false, d: false };
+        const simplex = new SimplexNoise();
+        const objects = [];
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        scene.background = new THREE.Color(0x74b9ff);
+        scene.fog = new THREE.Fog(0x74b9ff, 15, 40);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+        sun.position.set(10, 50, 10);
+        scene.add(sun);
+
+        // Dokular
+        function createTex(c1, c2, c3) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 16; canvas.height = 16;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = c1; ctx.fillRect(0,0,16,16);
+            for(let i=0; i<40; i++) {
+                ctx.fillStyle = Math.random() > 0.7 ? c2 : c3;
+                ctx.fillRect(Math.floor(Math.random()*16), Math.floor(Math.random()*16), 1, 1);
+            }
+            return { tex: new THREE.CanvasTexture(canvas), canvas };
+        }
+
+        const bData = [
+            {n:"Çimen", c1:"#5d994e", c2:"#4a7a3e", c3:"#3a6a2e"},
+            {n:"Toprak", c1:"#795548", c2:"#5d4037", c3:"#4d3027"},
+            {n:"Taş", c1:"#9e9e9e", c2:"#757575", c3:"#616161"},
+            {n:"Odun", c1:"#6d4c41", c2:"#4e342e", c3:"#3e2723"},
+            {n:"Yaprak", c1:"#2e7d32", c2:"#1b5e20", c3:"#0a3d0d"}
+        ];
+
+        const mats = bData.map(b => {
+            const t = createTex(b.c1, b.c2, b.c3);
+            t.tex.magFilter = THREE.NearestFilter;
+            return new THREE.MeshLambertMaterial({ map: t.tex });
+        });
+
+        // Hotbar UI
+        const hb = document.getElementById('hotbar');
+        bData.forEach((b, i) => {
+            const slot = document.createElement('div');
+            slot.className = `slot ${i===0?'selected':''}`;
+            const icon = createTex(b.c1, b.c2, b.c3).canvas;
+            icon.className = "icon";
+            slot.appendChild(icon);
+            slot.onclick = () => {
+                selectedIdx = i;
+                document.querySelectorAll('.slot').forEach((s, idx) => s.classList.toggle('selected', idx === i));
+            };
+            hb.appendChild(slot);
+        });
+
+        function addBlock(x, y, z, typeIdx) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), mats[typeIdx]);
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
+            objects.push(mesh);
+        }
+
+        // Dünya Üretimi
+        for(let x=-8; x<8; x++) {
+            for(let z=-8; z<8; z++) {
+                const h = Math.floor(simplex.noise2D(x/10, z/10) * 4) + 5;
+                addBlock(x, h, z, 0);
+                addBlock(x, h-1, z, 1);
+            }
+        }
+
+        // MOBİL KONTROL MANTIĞI
+        const bindBtn = (id, key) => {
+            const el = document.getElementById(id);
+            el.ontouchstart = (e) => { e.preventDefault(); moveKeys[key] = true; };
+            el.ontouchend = (e) => { e.preventDefault(); moveKeys[key] = false; };
+        };
+        bindBtn('btn-w', 'w'); bindBtn('btn-s', 's'); bindBtn('btn-a', 'a'); bindBtn('btn-d', 'd');
+
+        document.getElementById('jump-btn').ontouchstart = () => { if(isGrounded) velocity = 0.15; };
+
+        // Bakış Kontrolü (Touch)
+        let lon = 0, lat = 0;
+        let lastTouchX, lastTouchY;
+        window.ontouchmove = (e) => {
+            if(!gameActive) return;
+            const touch = e.touches[0];
+            if(lastTouchX !== undefined) {
+                lon -= (touch.pageX - lastTouchX) * 0.3;
+                lat -= (touch.pageY - lastTouchY) * 0.3;
+                lat = Math.max(-85, Math.min(85, lat));
+            }
+            lastTouchX = touch.pageX; lastTouchY = touch.pageY;
+        };
+        window.ontouchend = () => { lastTouchX = undefined; lastTouchY = undefined; };
+
+        // Blok Etkileşimi (Kır/Koy)
+        const raycaster = new THREE.Raycaster();
+        const center = new THREE.Vector2(0, 0);
+
+        function handleInteract(mode) {
+            raycaster.setFromCamera(center, camera);
+            const hits = raycaster.intersectObjects(objects);
+            if(hits.length > 0) {
+                if(mode === 'break') {
+                    scene.remove(hits[0].object);
+                    objects.splice(objects.indexOf(hits[0].object), 1);
+                } else {
+                    const p = hits[0].object.position.clone().add(hits[0].face.normal);
+                    addBlock(p.x, p.y, p.z, selectedIdx);
+                }
+            }
+        }
+        document.getElementById('break-btn').onclick = () => handleInteract('break');
+        document.getElementById('place-btn').onclick = () => handleInteract('place');
+
+        function startGame() {
+            document.getElementById('main-menu').style.display='none';
+            document.getElementById('ui').style.display='block';
+            gameActive = true;
+            camera.position.set(0, 12, 0);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(gameActive) {
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = THREE.MathUtils.degToRad(lon);
+                camera.rotation.x = THREE.MathUtils.degToRad(lat);
+
+                velocity -= 0.008; camera.position.y += velocity;
+                if(camera.position.y < 10.5) { camera.position.y = 10.5; velocity = 0; isGrounded = true; } else { isGrounded = false; }
+
+                const dir = new THREE.Vector3(); camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
+                const side = new THREE.Vector3().crossVectors(camera.up, dir).normalize();
+                if(moveKeys.w) camera.position.addScaledVector(dir, 0.1);
+                if(moveKeys.s) camera.position.addScaledVector(dir, -0.1);
+                if(moveKeys.a) camera.position.addScaledVector(side, 0.1);
+                if(moveKeys.d) camera.position.addScaledVector(side, -0.1);
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
